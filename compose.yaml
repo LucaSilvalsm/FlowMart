@@ -1,0 +1,76 @@
+
+services:
+  api:
+    image: node:24-alpine
+    container_name: marketplace_api_dev
+    working_dir: /app
+    restart: unless-stopped
+
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-marketplace_dev}
+      DB_USER: ${DB_USER:-marketplace}
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no arquivo .env}
+      
+      # Configurações de JWT
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no arquivo .env}
+      JWT_ISSUER: ${JWT_ISSUER:-flowmark-dev}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-flowmark-api}
+      ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-900}
+      REFRESH_TOKEN_TTL_SECONDS: ${REFRESH_TOKEN_TTL_SECONDS:-604800}
+
+      # Chave utilizada para identificação criptográfica de CPF e CNPJ.
+      DOCUMENT_HMAC_KEY: ${DOCUMENT_HMAC_KEY:?Defina DOCUMENT_HMAC_KEY no arquivo .env}
+
+    volumes:
+      - .:/app
+      - api_node_modules:/app/node_modules
+
+    command: sh -c "npm install && npm run dev"
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    networks:
+      - marketplace_dev
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: marketplace_postgres_dev
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${DB_NAME:-marketplace_dev}
+      POSTGRES_USER: ${DB_USER:-marketplace}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no arquivo .env}
+
+    ports:
+    - "127.0.0.1:${DB_PORT_EXTERNAL:-15432}:5432"
+
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-marketplace} -d ${DB_NAME:-marketplace_dev}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - marketplace_dev
+
+volumes:
+  postgres_dev_data:
+  api_node_modules:
+
+networks:
+  marketplace_dev:
+    driver: bridge
